@@ -4,6 +4,7 @@ import org.bstats.bukkit.Metrics as BStatsMetrics
 import org.bstats.charts.SimplePie
 import org.bstats.charts.SingleLineChart
 import org.bukkit.plugin.java.JavaPlugin
+import org.bstats.charts.AdvancedPie
 
 /**
  * Sends anonymous numbers to bStats (https://bstats.org/plugin/bukkit/Waystones/35925): which database, language,
@@ -34,6 +35,13 @@ class Metrics(
             })
             bStats.addCustomChart(SimplePie("bedrock_forms_active") {
                 safe("unknown") { if (bedrockFormsActive()) "yes" else "no" }
+            })
+            bStats.addCustomChart(AdvancedPie("active_maps") {
+                safe(emptyMap()) {
+                    integrations()
+                        .filter { it.lowercase() in setOf("bluemap", "dynmap", "squaremap", "pl3xmap") }
+                        .associateWith { 1 }
+                }
             })
             bStats.addCustomChart(SingleLineChart("waystones") { safe(0) { waystoneCount() } })
             metrics = bStats
