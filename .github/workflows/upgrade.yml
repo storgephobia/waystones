@@ -69,11 +69,18 @@ jobs:
         with:
           path: .cache/servers
           key: servers-paper-${{ env.MC_VERSION }}
+      - name: Restore the release jar
+        id: relcache
+        uses: actions/cache/restore@v5
+        with:
+          path: .cache/releases
+          key: release-jar-${{ matrix.tag }}
       - name: Upgrade from ${{ matrix.tag }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           TAG: ${{ matrix.tag }}
+          RELEASE_CACHE: ${{ github.workspace }}/.cache/releases
           # Only the newest release must start on this Minecraft version; older ones are skipped with a warning when they do not
           OLD_FAILURE_IS_SKIP: ${{ env.FROM == 'newest' && '0' || '1' }}
         run: |
@@ -81,6 +88,12 @@ jobs:
           bash ci/upgrade.sh; rc=$?
           if [ "$rc" = 78 ]; then echo "::warning::nothing to upgrade from ($TAG)"; echo "- \`$TAG\`: skipped (78: no release, no server build or the old release does not start here)" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
           exit "$rc"
+      - name: Save the release jar
+        if: always() && steps.relcache.outputs.cache-hit != 'true' && hashFiles('.cache/releases/**/*.jar') != ''
+        uses: actions/cache/save@v5
+        with:
+          path: .cache/releases
+          key: release-jar-${{ matrix.tag }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
