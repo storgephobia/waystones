@@ -51,7 +51,12 @@ BASE="$ROOT/run/paper-oldjar"; cd "$BASE" || exit 1
 OLDCFG=""; for d in Waystones WaystoneWarps; do [ -z "$OLDCFG" ] && [ -f "plugins/$d/config.yml" ] && OLDCFG="plugins/$d/config.yml"; done
 [ -n "$OLDCFG" ] || skip_or_fail "the old release $TAG wrote no config.yml"
 cp "$OLDCFG" "$RUN/config.old.yml"
-rm -f plugins/*.jar; cp "$NEW" plugins/ || { echo "FAIL: could not copy the new jar"; exit 1; }
+# The new jar takes the OLD jar's file name, exactly as the update folder does on a real auto-update: the plugin must then rename
+# its running jar and a `ww reload` afterwards must still find its language/config files (1.9.2 bug).
+OLDNAME=$(basename "$OLD"); NEWVER=$(sed -n 's/^projectVersion=//p' "$ROOT/gradle.properties" | head -1)
+EXPECT_RENAME=0
+[[ "$OLDNAME" =~ ^Waystones-[0-9]+(\.[0-9]+)+\.jar$ ]] && [ "$OLDNAME" != "Waystones-$NEWVER.jar" ] && EXPECT_RENAME=1
+rm -f plugins/*.jar; cp "$NEW" "plugins/$OLDNAME" || { echo "FAIL: could not copy the new jar"; exit 1; }
 # 3. Start the new jar on that folder, ask it two things, stop it
 rm -f in; mkfifo in; exec 3<>in; FAIL=0
 java -Xmx1G -Dterminal.jline=false -Dterminal.ansi=false -jar server.jar nogui <&3 > upgrade.log 2>&1 &
@@ -70,6 +75,8 @@ send() {   # $1 = command: wait for log growth, then ~1.5 s quiet (cap 20 s); th
 }
 send "ww waystones status"
 grep -qF "Waystones status" <<< "$OUT" || { echo "FAIL: 'ww waystones status' printed no status header after the upgrade. It printed:"; echo "${OUT:-<nothing>}" | tail -10; FAIL=1; }
+send "ww reload"
+grep -qF "Config and language files reloaded." <<< "$OUT" && ! grep -qF "Failed to reload settings" upgrade.log || { echo "FAIL: 'ww reload' after the upgrade did not report success. It printed:"; echo "${OUT:-<nothing>}" | tail -10; FAIL=1; }
 echo stop >&3; T=0
 while kill -0 "$PID" 2>/dev/null; do [ "$T" -ge 90 ] && { echo "FAIL: server did not stop"; kill -9 "$PID"; FAIL=1; break; }; sleep 2; T=$((T + 2)); done
 wait "$PID" 2>/dev/null; exec 3>&-
@@ -82,6 +89,12 @@ OV=$(sed -n 's/^config_version: *//p' "$RUN/config.old.yml"); NV=$(sed -n 's/^co
 if [ "${OV:-0}" != "$NV" ]; then
   ls plugins/Waystones/config.yml.backup-v* >/dev/null 2>&1 || { echo "FAIL: config_version ${OV:-none} -> $NV but no config.yml.backup-v* file"; FAIL=1; }
 fi
+if [ "$EXPECT_RENAME" = 1 ]; then
+  { [ -f "plugins/Waystones-$NEWVER.jar" ] && [ ! -e "plugins/$OLDNAME" ] && grep -qF "Renamed the plugin file $OLDNAME to Waystones-$NEWVER.jar" upgrade.log; } || { echo "FAIL: the plugin did not rename $OLDNAME to Waystones-$NEWVER.jar after the upgrade (plugins/: $(ls plugins | tr '\n' ' '))"; FAIL=1; }
+else
+  echo "NOTE: the release jar is called '$OLDNAME', so no rename was expected; the rename-then-reload check was skipped"
+fi
+[ -f plugins/Waystones/lang/defaults/zh_cn.properties ] || { echo "FAIL: lang/defaults/zh_cn.properties was not written"; FAIL=1; }
 ls plugins/Waystones/backups/* >/dev/null 2>&1 || { echo "FAIL: no database backup file in plugins/Waystones/backups"; FAIL=1; }
 python3 "$ROOT/ci/seeded_check.py" log upgrade.log "$ROOT/ci/smoke-allowed-warnings.txt" || { echo "FAIL: problem lines after the upgrade (strict log + WARN check)"; FAIL=1; }
 [ -n "${GITHUB_STEP_SUMMARY:-}" ] && echo "- upgrade from \`$TAG\` (config_version ${OV:-none} -> $NV): $([ "$FAIL" = 0 ] && echo OK || echo FAILED)" >> "$GITHUB_STEP_SUMMARY"

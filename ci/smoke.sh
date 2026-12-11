@@ -66,7 +66,14 @@ fi
 cp "$SJAR" server.jar
 echo "eula=true" > eula.txt
 printf 'online-mode=false\nserver-port=25565\nspawn-protection=0\ngenerate-structures=false\nview-distance=4\nsimulation-distance=4\n' > server.properties
-cp "$JAR" plugins/ || { echo "FAIL: could not copy $JAR into plugins/"; exit 1; }
+# The jar goes in under an OLD versioned name on purpose: on its first start the plugin renames its running jar to carry
+# its own version (update.rename_jar), as after every auto-update. Every smoke run therefore covers `ww reload` AFTER that
+# rename (1.9.2 bug: the reload failed with "The embedded resource ... cannot be found in plugins/Waystones-<old>.jar").
+JARVER=$(sed -n 's/^projectVersion=//p' "$ROOT/gradle.properties" | head -1); RENAMED_FROM=""
+if [ "$MODE" != oldjar ] && [ "$MODE" != baddb ] && [[ "$JARVER" =~ ^[0-9]+(\.[0-9]+)+$ ]] && [ "$(basename "$JAR")" = "Waystones-$JARVER.jar" ]; then
+  RENAMED_FROM="Waystones-0.0.1.jar"
+fi
+cp "$JAR" "plugins/${RENAMED_FROM:-$(basename "$JAR")}" || { echo "FAIL: could not copy $JAR into plugins/"; exit 1; }
 if [ "$MODE" = plugins ] && [ -d "${PLUGINS_DIR:-}" ]; then cp "$PLUGINS_DIR"/*.jar plugins/ 2>/dev/null; fi
 if [ "$MODE" = harness ]; then cp "$HARNESS_JAR" plugins/ || { echo "FAIL: could not copy $HARNESS_JAR into plugins/"; exit 1; }; fi
 if [ "$MODE" = oldconfig ]; then   # an old install: its files are there before the plugin ever starts
@@ -314,6 +321,14 @@ elif [ "$MODE" = oldjar ]; then
 else
   run_once run1.log yes || FAIL=1; check_log run1.log "$STRICT" || FAIL=1
   if [ "$MODE" = oldconfig ]; then check_oldconfig run1.log || FAIL=1; fi
+fi
+if [ -n "$RENAMED_FROM" ]; then   # the jar must have been renamed on the first start, and the reload command ran after it
+  if [ -f "plugins/Waystones-$JARVER.jar" ] && [ ! -e "plugins/$RENAMED_FROM" ] && grep -qs "Renamed the plugin file $RENAMED_FROM to Waystones-$JARVER.jar" first.log run1.log; then
+    note "| run1.log | jar renamed on first start, then \`ww reload\` | \`$RENAMED_FROM\` -> \`Waystones-$JARVER.jar\` | ok |"
+  else
+    echo "FAIL: the plugin did not rename its jar $RENAMED_FROM to Waystones-$JARVER.jar on the first start (the rename-then-reload check would be empty). plugins/:"; ls plugins
+    note "| run1.log | jar renamed on first start, then \`ww reload\` | \`$RENAMED_FROM\` -> \`Waystones-$JARVER.jar\` | **FAIL** |"; FAIL=1
+  fi
 fi
 if [ "$MODE" = plugins ]; then
   optional_report run1.log || FAIL=1
