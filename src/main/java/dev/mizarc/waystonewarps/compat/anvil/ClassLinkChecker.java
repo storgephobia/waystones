@@ -105,7 +105,7 @@ final class ClassLinkChecker {
                 }
             }
         }
-        return "field " + describe(ref) + " does not exist";
+        return "field " + describe(ref) + " does not exist" + alternatives(owner, ref);
     }
 
     private static String checkMethod(Class<?> from, Class<?> owner, Ref ref) {
@@ -118,7 +118,7 @@ final class ClassLinkChecker {
                         return accessProblem(from, type, constructor.getModifiers(), "constructor " + describe(ref));
                     }
                 }
-                return "constructor " + describe(ref) + " does not exist";
+                return "constructor " + describe(ref) + " does not exist" + alternatives(owner, ref);
             }
             for (Method method : declaredMethods(type)) {
                 if (method.getName().equals(ref.name)
@@ -127,7 +127,33 @@ final class ClassLinkChecker {
                 }
             }
         }
-        return "method " + describe(ref) + " does not exist";
+        return "method " + describe(ref) + " does not exist" + alternatives(owner, ref);
+    }
+
+    /** What the owner has under that name now (its new signatures), so the warning says what to change to. */
+    private static String alternatives(Class<?> owner, Ref ref) {
+        List<String> found = new ArrayList<>();
+        for (Class<?> type : hierarchy(owner)) {
+            if (ref.field) {
+                for (Field field : declaredFields(type)) {
+                    if (field.getName().equals(ref.name)) found.add(descriptor(field.getType()));
+                }
+            } else if (ref.name.equals("<init>")) {
+                if (type != owner) continue;
+                for (Constructor<?> constructor : declaredConstructors(type)) {
+                    found.add(methodDescriptor(constructor.getParameterTypes(), void.class)
+                            + (Modifier.isPublic(constructor.getModifiers()) ? "" : " non-public"));
+                }
+            } else {
+                for (Method method : declaredMethods(type)) {
+                    if (method.getName().equals(ref.name)) {
+                        found.add(methodDescriptor(method.getParameterTypes(), method.getReturnType()));
+                    }
+                }
+            }
+        }
+        if (found.isEmpty()) return " (nothing with that name)" + (Modifier.isAbstract(owner.getModifiers()) ? "; the class is abstract" : "");
+        return " (now: " + String.join(", ", found.subList(0, Math.min(found.size(), 6))) + ")";
     }
 
     private static String accessProblem(Class<?> from, Class<?> declaring, int modifiers, String what) {
