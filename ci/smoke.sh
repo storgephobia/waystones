@@ -281,20 +281,33 @@ man = os.path.join(pdir, "MANIFEST.txt") if pdir else ""
 rows = [l.rstrip("\n").split("\t") for l in open(man)] if man and os.path.isfile(man) else []
 out += ["| %s | %s |" % (r[0], r[1]) for r in rows if len(r) > 1] or ["| (no MANIFEST.txt) | - |"]
 out += ["", "| jar | plugin name | enabled |", "|---|---|---|"]
-enabled = 0
+enabled = 0; notenabled = []
 for jar in sorted(glob.glob("plugins/*.jar")):
     name = plugin_name(jar)
     if name in ("Waystones", "WaystoneWarps"): continue   # our own jar (plugin.yml name is rootProject.name)
     ok = bool(name) and re.search(r"Enabling " + re.escape(name) + r" v", log) is not None
     enabled += ok
+    if not ok: notenabled.append(os.path.basename(jar))
     out.append("| %s | %s | %s |" % (os.path.basename(jar), name or "?", "yes" if ok else "NO"))
 hooked = sorted(set(re.findall(r"\]: \[(?:Waystones|WaystoneWarps)\] (.+? detected; .+)", log)))
 out += ["", "Waystones integrations that hooked:", ""] + (["- " + h for h in hooked] or ["- none"])
+missed = [r[0] for r in rows if len(r) > 1 and r[1] != "got"]
 out += ["", "Optional plugins enabled: **%d** (minimum %d)" % (enabled, need)]
+if missed: out += ["", "No download for Minecraft " + os.environ.get("MC_VERSION", "?") + " (not counted as a failure): " + ", ".join(missed)]
+if notenabled: out += ["", "Downloaded but NOT enabled: " + ", ".join(notenabled)]
+short = enabled < need
+# A plugin that was downloaded and did not enable is a real problem; a plugin nobody has built for this Minecraft version yet is not.
+if notenabled or (short and not missed):
+    out += ["", "**FAILED**: " + ("downloaded plugin(s) did not enable" if notenabled else "too few optional plugins enabled and no download was missed")]
+elif short:
+    out += ["", "**WARNING (not a failure)**: only %d of the minimum %d optional plugins could be tested because %d had no download for this Minecraft version" % (enabled, need, len(missed))]
 open(sys.argv[4], "w").write("\n".join(out) + "\n")
 print("\n".join(out))
-if enabled < need:
-    print("FAIL: only %d optional plugin(s) enabled, MIN_OPTIONAL_PLUGINS is %d (see the table above: missed download or failed enable)" % (enabled, need)); sys.exit(1)
+if notenabled or (short and not missed):
+    print("FAIL: " + ("downloaded optional plugin(s) did not enable: " + ", ".join(notenabled) if notenabled else "only %d optional plugin(s) enabled, MIN_OPTIONAL_PLUGINS is %d" % (enabled, need)))
+    sys.exit(1)
+if short:
+    print("WARN: only %d optional plugin(s) enabled (minimum %d); missed downloads: %s. Not failing: no build for this Minecraft version." % (enabled, need, ", ".join(missed)))
 PY
 }
 
