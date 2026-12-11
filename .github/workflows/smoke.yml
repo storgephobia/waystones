@@ -4,9 +4,13 @@ on:
   push:
     branches: [main, 'release/*']
   workflow_dispatch:
+    inputs:
+      mc_version:
+        description: Minecraft version to run the server on (the plugin stays built against the Paper dev bundle)
+        default: '26.2'
 
 env:
-  MC_VERSION: '26.2'   # target Minecraft version (matches the Paper dev bundle in build.gradle.kts)
+  MC_VERSION: ${{ inputs.mc_version || '26.2' }}   # push runs have no inputs: 26.2 = the Paper dev bundle in build.gradle.kts
 
 jobs:
   jar:
