@@ -67,7 +67,7 @@ jobs:
           key: servers-${{ matrix.server }}-${{ env.MC_VERSION }}
       - name: Fetch optional plugins (best effort)
         if: matrix.mode == 'plugins'
-        run: bash ci/fetch_plugins.sh "$PWD/optional-plugins" "$MC_VERSION"
+        run: bash ci/fetch_plugins.sh "$PWD/optional-plugins" "$MC_VERSION" "${{ matrix.server }}"
       - name: Smoke test
         id: smoke
         env:
