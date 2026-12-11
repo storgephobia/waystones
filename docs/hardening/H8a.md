@@ -1,0 +1,9 @@
+# H8a: headless client probe (BUILT 2026-12-11, never run)
+Files: `ci/fetch_via.sh` (ViaVersion + ViaBackwards from Modrinth: exact build for the version, else newest release, else newest; `VIA-MANIFEST.txt` says which; exit 78 + reason), `ci/bot_probe.sh` (Paper server in offline mode on port 25599, tries each client for `PROBE_SECONDS`, "joined" = the server logged `<name> joined the game`; table in `run/bot-probe/probe.md` and the step summary), `.github/workflows/bot-probe.yml` (manual: inputs `mc_version` default 26.4, `via`, `clients`).
+Clients, in order: `node-fork` (Complexity-ML 26.2 protocol fork from its release tgz; its sha256 is printed, pin it with `NODE_FORK_SHA256` after the first run), `mineflayer` 4.39.0 (version 26.1), `mcc` (latest MCC release, login `CIBotMcc` password `-`), `mcc2-help` (MCC 2.0 early access: only `--help` is captured, flags are unknown).
+## How to read it
+Run the workflow (default 26.4, Via on), open the run summary. `joined yes` for a client = H8b can use it. Per client the artifact `bot-probe` holds its `client.log` (lines starting `PROBE` are ours) and the server log. Then run again with `mc_version` 26.2 and `via` no: a client that joins there but not on 26.4 means the Via build, not the client, is the problem.
+## Unverified (nothing ran here)
+Modrinth slugs `viaversion`/`viabackwards` and their loader tags; whether a Via build exists for 26.4 at all (the manifest says `newest` when it does not, and the join fails with a version message); the node-fork package name is `minecraft-protocol` inside the tgz; MCC asset name contains `linux` and `x64`; MCC 1.x command line `<login> - <host:port>`; `setup-node@v6` exists (other workflows use no Node).
+## Next
+Fill the winner and the Via build in `H8-PLAN.md` status, then H8b. If no client joined: H8 stays blocked, write why here.
