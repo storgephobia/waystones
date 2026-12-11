@@ -23,7 +23,9 @@ import org.bukkit.inventory.Inventory;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 
 /**
  * Drop-in replacement for InventoryFramework's (broken) {@code nms.v26_1.AnvilInventoryImpl}.
@@ -79,6 +81,68 @@ public class FixedAnvilInventoryImpl extends AnvilInventory {
             return SLOT_FIELD.getInt(slot);
         } catch (IllegalAccessException exception) {
             throw new IllegalStateException("Could not reflectively read Slot.slot", exception);
+        }
+    }
+
+    /**
+     * Slot constructor: {@code (Container, int, int, int)} up to Minecraft 26.2, and
+     * {@code (Container, int, int, int, Slot.Section)} from 26.4. Looked up reflectively so one jar
+     * links on both; for the newer one the section is copied from the slot being replaced.
+     */
+    private static final Constructor<Slot> SLOT_CONSTRUCTOR;
+    private static final Field SECTION_FIELD;
+
+    static {
+        Constructor<Slot> found = null;
+        Field sectionField = null;
+
+        for (Constructor<?> candidate : Slot.class.getDeclaredConstructors()) {
+            Class<?>[] types = candidate.getParameterTypes();
+            if (types.length < 4 || types[0] != Container.class
+                    || types[1] != int.class || types[2] != int.class || types[3] != int.class) continue;
+
+            if (types.length == 4) {
+                found = cast(candidate);
+                break;
+            }
+            if (types.length == 5 && found == null) {
+                for (Field field : Slot.class.getDeclaredFields()) {
+                    if (field.getType() == types[4]) {
+                        field.setAccessible(true);
+                        sectionField = field;
+                        break;
+                    }
+                }
+                if (sectionField != null) found = cast(candidate);
+            }
+        }
+
+        if (found == null) {
+            throw new ExceptionInInitializerError(
+                "FixedAnvilInventoryImpl: no usable Slot constructor (the patch needs updating for this Minecraft version)"
+            );
+        }
+        found.setAccessible(true);
+        SLOT_CONSTRUCTOR = found;
+        SECTION_FIELD = found.getParameterCount() == 5 ? sectionField : null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Constructor<Slot> cast(Constructor<?> constructor) {
+        return (Constructor<Slot>) constructor;
+    }
+
+    @NotNull
+    private static Slot copySlot(@NotNull Container container, @NotNull Slot slot) {
+        try {
+            if (SECTION_FIELD == null) {
+                return SLOT_CONSTRUCTOR.newInstance(container, readSlotIndex(slot), slot.x, slot.y);
+            }
+            return SLOT_CONSTRUCTOR.newInstance(
+                container, readSlotIndex(slot), slot.x, slot.y, SECTION_FIELD.get(slot)
+            );
+        } catch (InstantiationException | IllegalAccessException | InvocationTargetException exception) {
+            throw new IllegalStateException("Could not create the replacement anvil Slot", exception);
         }
     }
 
@@ -233,7 +297,7 @@ public class FixedAnvilInventoryImpl extends AnvilInventory {
         private void updateSlot(int slotIndex, @NotNull Container container) {
             Slot slot = super.slots.get(slotIndex);
 
-            Slot newSlot = new Slot(container, readSlotIndex(slot), slot.x, slot.y);
+            Slot newSlot = copySlot(container, slot);
             newSlot.index = slot.index;
 
             super.slots.set(slotIndex, newSlot);

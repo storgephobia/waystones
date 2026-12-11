@@ -7,7 +7,16 @@ The format is based on Keep a Changelog, and this project adheres to Semantic Ve
 Entries from 1.1.2 up are for this fork ("Waystones"). Entries from 1.1.0 down are the original Waystone Warps by Mizarc.
 There is no full release from 1.2.0 to 1.4.x: 1.2.0-pre1 was a pre-release, and development then jumped to 1.5.0.
 
-## [1.9.2] - Unreleased
+## [1.9.3] - 26.4 Support (Beta)
+
+### Fixed
+- The anvil menus (naming, renaming, search) work on Minecraft 26.4 again: the startup check reported that the anvil fix did not match the server because the game changed the constructor of its `Slot` class. The fix now adapts to both the old and the new constructor, so one jar runs on 26.2 and 26.4.
+- The bStats `active_maps` chart reports which map plugin a server runs more accurately.
+
+### Internal
+- A first set of automatic tests for the auto-updater, and a guard test that was inaccurate has been corrected.
+
+## [1.9.2] - Bug Fixes
 
 ### Added
 - bStats: new chart `active_maps` shows which web map plugin (BlueMap, Dynmap, squaremap, Pl3xMap) a server runs, with a "No Map" slice for servers that run none.
