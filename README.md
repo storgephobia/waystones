@@ -23,7 +23,7 @@ This is a fork of the original plugin by Mizarc; see [Credits](#-credits).
 
 ### Added by this fork
 
-- 🆕 **Version updates**: updated for 26.2 – 26.3.
+- 🆕 **Version updates**: updated for 26.2 – 26.4.
 - 📱 **Bedrock support**: GeyserMC and Floodgate players use built-in Bedrock menus.
 - 🗺️ **Web map support**: show waystones on BlueMap, Dynmap, squaremap or Pl3xMap, so discovery stays organic.
 - 🔌 **Extensive integrations**: PlaceholderAPI, Plan, WorldGuard and the map plugins above.
@@ -34,7 +34,7 @@ This is a fork of the original plugin by Mizarc; see [Credits](#-credits).
 - 🎨 **Skin packs**: many more default skins, and an easier way to create and share your own.
 - ⚖️ **Balancing options**: optional teleport costs, waystone limits and other ways to shape the experience.
 - 🧩 **Menu customization**: change every menu icon in `icons.yml`.
-- 🌾 **Folia support**: in beta, not yet tested on massive playercounts.
+- 🌾 **Folia support**: for 26.2 - 26.3. In beta, not yet tested on massive player counts.
 - 🧪 **Automated testing**: tested automatically on seeded paper & folia servers on every update.
 - 🐛 **Bug fixes and performance**: exploit and bug fixes from the original, plus performance fixes that hold up at scale.
 
