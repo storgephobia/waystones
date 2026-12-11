@@ -21,6 +21,9 @@ object BedrockTextures {
     /** The texture path for [javaId] (`stone` or `minecraft:stone`), or null if the table has none. */
     fun lookup(javaId: String): String? = bundled[javaId.removePrefix("minecraft:").lowercase()]
 
+    /** Reads the bundled table now. Call it before the plugin jar can be renamed (it is read through the jar path). */
+    fun preload(): Int = bundled.size
+
     /** Number of items in the bundled table. */
     val size: Int get() = bundled.size
 

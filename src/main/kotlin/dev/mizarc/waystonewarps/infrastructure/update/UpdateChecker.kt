@@ -104,6 +104,7 @@ class UpdateChecker(
             if (target.exists() || File(Bukkit.getUpdateFolderFile(), current.name).exists()) return
             Files.move(current.toPath(), target.toPath())
             jarFile = target
+            plugin.jarRenamed(target)
             plugin.logger.info("Renamed the plugin file ${current.name} to $newName to match the version " +
                 "(update.rename_jar: false turns this off).")
         } catch (e: Throwable) {

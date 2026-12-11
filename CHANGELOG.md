@@ -10,6 +10,8 @@ There is no full release from 1.2.0 to 1.4.x: 1.2.0-pre1 was a pre-release, and 
 ## [1.9.2] - Unreleased
 
 ### Fixed
+- After an update, `/ww reload` failed with "The embedded resource ... cannot be found in plugins/Waystones-x.y.z.jar": the plugin renames its own jar on the first start of a new version, and the language, config, icon and skin files were still looked up under the old jar name. They are now read from the jar as it is named now, and a reload after the rename stages updates under the right file name.
+- `zh_cn.properties` was never copied to `lang/defaults`, so the Chinese language did not work; every language file in the jar is now copied.
 - MySQL/MariaDB storage on Paper 26.2: the JDBC drivers are no longer expected on the server (Paper 26.2 has no MariaDB driver) but loaded by the plugin, so `type: MYSQL` works with either driver.
 - With synchronous database writes, two writes at the same moment on SQLite could fail with "database is locked"; they now wait for each other.
 - A value with both a quote and a brace (for example `{}`) in a `%placeholder%` no longer breaks the message it is put in.

@@ -142,6 +142,7 @@ import org.bukkit.configuration.file.YamlConfiguration
 import org.bukkit.plugin.ServicePriority
 import org.koin.core.context.startKoin
 import org.koin.dsl.module
+import dev.mizarc.waystonewarps.interaction.utils.BedrockTextures
 import java.io.File
 import java.io.IOException
 import java.io.InputStreamReader
@@ -173,8 +174,27 @@ class WaystoneWarps: JavaPlugin() {
     var updateChecker: UpdateChecker? = null
         private set
 
-    /** The jar this plugin was loaded from, so the updater can name the new file the same. */
-    val jarFile: File get() = file
+    /** Set when the updater renames the running jar to carry the new version (see [jarRenamed]). */
+    @Volatile private var renamedJar: File? = null
+
+    /** The jar as it is named NOW. Bukkit's [file] keeps the name from load time, which is gone after the rename. */
+    val jarFile: File get() = renamedJar ?: file
+
+    /** Reads the bundled resources from [jarFile], so they stay readable after the jar was renamed while running. */
+    private val jarResources = JarResources { jarFile }
+
+    /** Called by the updater after it renamed the running jar. */
+    fun jarRenamed(to: File) {
+        renamedJar = to
+    }
+
+    /**
+     * Bukkit opens a resource through the jar's load-time path; after the jar was renamed that path is gone and
+     * `getResource` / `saveResource` fail on a reload ("The embedded resource ... cannot be found"). Reading from the
+     * current jar file avoids that.
+     */
+    override fun getResource(filename: String): java.io.InputStream? =
+        jarResources.open(filename) ?: super.getResource(filename)
 
     /** True for the one start that migrated a 1.9.0 config; the Plan integration takes it once (see [takePlanCleanup]). */
     private var planCleanupPending = false
@@ -288,6 +308,9 @@ class WaystoneWarps: JavaPlugin() {
             logger.warning("The command library could not start (${e.message}). Only /waystonewarps reload will be available.")
             null
         }
+
+        // The bundled Bedrock table is read once; do it before the updater may rename the jar
+        BedrockTextures.preload()
 
         // Initialise everything else
         // Language files must be on disk before the localization provider reads them in initialiseServices()
@@ -664,15 +687,9 @@ class WaystoneWarps: JavaPlugin() {
     }
 
     fun initialiseLang() {
-        val defaultLanguageFilenames = listOf(
-            "en.properties"
-        )
-
-        // Move languages to the required folder and add readme for override instructions
-        defaultLanguageFilenames.forEach { filename ->
-            val resourcePathInJar = "lang/defaults/$filename"
-            saveResource(resourcePathInJar, true)
-        }
+        // Every language file in the jar (a hand-kept list left zh_cn.properties unextracted), plus the override readme
+        val bundled = jarResources.list("lang/defaults", "properties").ifEmpty { listOf("lang/defaults/en.properties") }
+        bundled.forEach { saveResource(it, true) }
         saveResource("lang/overrides/README.txt", true)
     }
 
