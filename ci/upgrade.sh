@@ -39,7 +39,15 @@ skip_or_fail() {   # $1 = message
   echo "FAIL: $1"; exit 1
 }
 # 1. The release jar (any .jar asset that is not a sources/javadoc one)
-gh release download "$TAG" --repo "$REPO" --pattern '*.jar' --dir "$RUN/old" 2>/dev/null || { echo "::warning::release $TAG has no jar asset"; exit 78; }
+# RELEASE_CACHE (a folder, kept between runs by the workflow) holds the jars already fetched: a push no longer adds a GitHub
+# download of the same release every time (those downloads show up in the release's download count).
+CACHED="${RELEASE_CACHE:+$RELEASE_CACHE/$SAFE}"
+if [ -n "$CACHED" ] && ls "$CACHED"/*.jar >/dev/null 2>&1; then
+  cp "$CACHED"/*.jar "$RUN/old/" && echo "release $TAG: jar taken from the cache, no GitHub download"
+else
+  gh release download "$TAG" --repo "$REPO" --pattern '*.jar' --dir "$RUN/old" 2>/dev/null || { echo "::warning::release $TAG has no jar asset"; exit 78; }
+  if [ -n "$CACHED" ]; then mkdir -p "$CACHED" && cp "$RUN"/old/*.jar "$CACHED/" 2>/dev/null; echo "release $TAG: downloaded from GitHub and cached"; fi
+fi
 OLD=$(ls "$RUN/old"/*.jar 2>/dev/null | grep -vE -- '-(sources|javadoc|plain)\.jar$' | head -1)
 [ -n "$OLD" ] || { echo "::warning::release $TAG has no plugin jar"; exit 78; }
 echo "upgrading from $TAG ($(basename "$OLD")) to $(basename "$NEW")"
