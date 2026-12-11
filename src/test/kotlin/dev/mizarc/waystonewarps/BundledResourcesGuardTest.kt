@@ -35,8 +35,9 @@ class BundledResourcesGuardTest {
     @Test
     fun noHandWrittenListOfBundledLanguageFiles() {
         val plugin = text("WaystoneWarps.kt")
+        assertTrue("jarResources.list(\"lang/defaults\"" in plugin, "initialiseLang must list lang/defaults from the jar (JarResources.list)")
         assertFalse(Regex("listOf\\(\\s*\"[^\"]*\\.properties\"").containsMatchIn(plugin),
-            "list lang/defaults from the jar (JarResources.list): a hand-written list left zh_cn.properties out")
+            "a hand-written list of language files left zh_cn.properties out; name a fallback file in a val, never a listOf of file names")
     }
 
     @Test

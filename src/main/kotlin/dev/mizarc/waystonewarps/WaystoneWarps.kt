@@ -688,7 +688,8 @@ class WaystoneWarps: JavaPlugin() {
 
     fun initialiseLang() {
         // Every language file in the jar (a hand-kept list left zh_cn.properties unextracted), plus the override readme
-        val bundled = jarResources.list("lang/defaults", "properties").ifEmpty { listOf("lang/defaults/en.properties") }
+        val fallback = "lang/defaults/en.properties"   // only used when the jar cannot be read at all
+        val bundled = jarResources.list("lang/defaults", "properties").ifEmpty { listOf(fallback) }
         bundled.forEach { saveResource(it, true) }
         saveResource("lang/overrides/README.txt", true)
     }

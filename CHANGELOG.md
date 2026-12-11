@@ -9,6 +9,9 @@ There is no full release from 1.2.0 to 1.4.x: 1.2.0-pre1 was a pre-release, and 
 
 ## [1.9.2] - Unreleased
 
+### Added
+- bStats: new chart `active_maps` shows which web map plugin (BlueMap, Dynmap, squaremap, Pl3xMap) a server runs, with a "No Map" slice for servers that run none.
+
 ### Fixed
 - After an update, `/ww reload` failed with "The embedded resource ... cannot be found in plugins/Waystones-x.y.z.jar": the plugin renames its own jar on the first start of a new version, and the language, config, icon and skin files were still looked up under the old jar name. They are now read from the jar as it is named now, and a reload after the rename stages updates under the right file name.
 - `zh_cn.properties` was never copied to `lang/defaults`, so the Chinese language did not work; every language file in the jar is now copied.

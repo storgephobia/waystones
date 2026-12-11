@@ -36,12 +36,9 @@ class Metrics(
             bStats.addCustomChart(SimplePie("bedrock_forms_active") {
                 safe("unknown") { if (bedrockFormsActive()) "yes" else "no" }
             })
+            // One slice per map plugin, or "No Map". An error sends nothing (not "No Map"), so a failed read never skews it
             bStats.addCustomChart(AdvancedPie("active_maps") {
-                safe(emptyMap()) {
-                    integrations()
-                        .filter { it.lowercase() in setOf("bluemap", "dynmap", "squaremap", "pl3xmap") }
-                        .associateWith { 1 }
-                }
+                safe(emptyMap()) { MapChart.slices(integrations()) }
             })
             bStats.addCustomChart(SingleLineChart("waystones") { safe(0) { waystoneCount() } })
             metrics = bStats
