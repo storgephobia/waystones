@@ -74,7 +74,18 @@ if [ "$MODE" != oldjar ] && [ "$MODE" != baddb ] && [[ "$JARVER" =~ ^[0-9]+(\.[0
   RENAMED_FROM="Waystones-0.0.1.jar"
 fi
 cp "$JAR" "plugins/${RENAMED_FROM:-$(basename "$JAR")}" || { echo "FAIL: could not copy $JAR into plugins/"; exit 1; }
-if [ "$MODE" = plugins ] && [ -d "${PLUGINS_DIR:-}" ]; then cp "$PLUGINS_DIR"/*.jar plugins/ 2>/dev/null; fi
+if [ "$MODE" = plugins ] && [ -d "${PLUGINS_DIR:-}" ]; then
+  : > "$RUN/skipped-folia.txt"
+  for j in "$PLUGINS_DIR"/*.jar; do
+    [ -f "$j" ] || continue
+    # Folia refuses to load a plugin that does not declare folia-supported: true (ERROR "not marked as supporting Folia"): such a jar is
+    # not a Waystones problem, so it is left out on Folia and listed in the summary instead (BlueMap 5.31 is one)
+    if [ "$SRV" = folia ] && ! { unzip -p "$j" paper-plugin.yml plugin.yml 2>/dev/null | grep -qiE '^folia-supported:[[:space:]]*true'; }; then
+      basename "$j" >> "$RUN/skipped-folia.txt"; continue
+    fi
+    cp "$j" plugins/
+  done
+fi
 if [ "$MODE" = harness ]; then cp "$HARNESS_JAR" plugins/ || { echo "FAIL: could not copy $HARNESS_JAR into plugins/"; exit 1; }; fi
 if [ "$MODE" = oldconfig ]; then   # an old install: its files are there before the plugin ever starts
   mkdir -p plugins/Waystones; cp "$OLD_CONFIG" plugins/Waystones/config.yml || { echo "FAIL: could not copy the fixture"; exit 1; }
@@ -292,9 +303,13 @@ for jar in sorted(glob.glob("plugins/*.jar")):
 hooked = sorted(set(re.findall(r"\]: \[(?:Waystones|WaystoneWarps)\] (.+? detected; .+)", log)))
 out += ["", "Waystones integrations that hooked:", ""] + (["- " + h for h in hooked] or ["- none"])
 missed = [r[0] for r in rows if len(r) > 1 and r[1] != "got"]
+skipped_file = os.path.join(os.path.dirname(sys.argv[4]), "skipped-folia.txt")
+skipped = [l.strip() for l in open(skipped_file)] if os.path.isfile(skipped_file) else []
+skipped = [x for x in skipped if x]
 out += ["", "Optional plugins enabled: **%d** (minimum %d)" % (enabled, need)]
 if missed: out += ["", "No download for Minecraft " + os.environ.get("MC_VERSION", "?") + " (not counted as a failure): " + ", ".join(missed)]
 if notenabled: out += ["", "Downloaded but NOT enabled: " + ", ".join(notenabled)]
+if skipped: out += ["", "Not loaded on Folia (the jar does not declare folia-supported: true, so Folia would refuse it; not counted as a failure): " + ", ".join(skipped)]
 short = enabled < need
 # A plugin that was downloaded and did not enable is a real problem; a plugin nobody has built for this Minecraft version yet is not.
 if notenabled or (short and not missed):
