@@ -1,0 +1,57 @@
+name: Bot Probe
+
+# H8a: which headless client can join a Paper server (offline mode, ViaVersion + ViaBackwards)? Manual only, no jar of ours is built:
+# it only answers a client question (ci/bot_probe.sh). The result table is in the run's summary page and in the artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      mc_version:
+        description: 'Minecraft version of the Paper server'
+        default: '26.4'
+      via:
+        description: 'Install ViaVersion and ViaBackwards on the server'
+        type: choice
+        options: ['yes', 'no']
+        default: 'yes'
+      clients:
+        description: 'Clients to try, in order (node-fork mineflayer mcc mcc2-help)'
+        default: 'node-fork mineflayer mcc mcc2-help'
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions: { contents: read }
+    env:
+      MC_VERSION: ${{ inputs.mc_version || '26.4' }}
+      VIA: ${{ inputs.via || 'yes' }}
+      CLIENTS: ${{ inputs.clients || 'node-fork mineflayer mcc mcc2-help' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { java-version: '25', distribution: 'temurin' }
+      - uses: actions/setup-node@v6
+        with: { node-version: '22' }
+      - uses: actions/cache@v5
+        with:
+          path: .cache/servers
+          key: servers-paper-${{ env.MC_VERSION }}
+      - name: Probe
+        run: |
+          set +e
+          bash ci/bot_probe.sh; rc=$?
+          if [ "$rc" = 78 ]; then echo "::warning::nothing to probe against (no server build)"; exit 0; fi
+          exit "$rc"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: bot-probe
+          path: |
+            run/bot-probe/probe.md
+            run/bot-probe/fetch_via.log
+            run/bot-probe/server/server.log
+            run/bot-probe/server/plugins/VIA-MANIFEST.txt
+            run/bot-probe/clients/*/*.log
+            run/bot-probe/clients/*/help.txt
+            run/bot-probe/clients/*/release.json
