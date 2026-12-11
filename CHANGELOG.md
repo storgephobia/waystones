@@ -20,6 +20,8 @@ There is no full release from 1.2.0 to 1.4.x: 1.2.0-pre1 was a pre-release, and 
 - A value with both a quote and a brace (for example `{}`) in a `%placeholder%` no longer breaks the message it is put in.
 - Editing a waystone name that holds a literal `&` followed by a colour code no longer loses the colour.
 - Two threads saving the same waystone at once can no longer leave memory and the database on different versions until a restart.
+- Every `/ww reload` left the update checker's network threads running until the next garbage collection; they are now stopped when the checker is replaced.
+- The anvil menus (naming, renaming, search) now check at startup that their Minecraft-specific fix still matches the server and log one warning if it does not, instead of failing when a menu is opened.
 - An extra waystone price that grows past the largest number no longer throws for money, and a stored cost of `Infinity` is no longer read as a real cost.
 - The pending refunds file is no longer overwritten when it cannot be read.
 - An update download that is redirected away from GitHub is refused.

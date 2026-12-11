@@ -125,6 +125,9 @@ class UpdateChecker(
         task?.cancel()
         task = null
         HandlerList.unregisterAll(this)
+        // Every /ww reload builds a new UpdateChecker, and every HttpClient owns a selector thread and a worker pool that
+        // live until it is garbage collected. Stop them now (shutdownNow does not wait, so it is safe on the server thread).
+        http.shutdownNow()
     }
 
     /** What the admin status view shows: is checking on, the newer release if one is known, the last failed check. */

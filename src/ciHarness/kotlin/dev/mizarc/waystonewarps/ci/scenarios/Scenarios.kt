@@ -3,6 +3,7 @@ package dev.mizarc.waystonewarps.ci.scenarios
 import dev.mizarc.waystonewarps.WaystoneWarps
 import dev.mizarc.waystonewarps.application.actions.world.MoveWarp
 import dev.mizarc.waystonewarps.application.results.MoveWarpResult
+import dev.mizarc.waystonewarps.compat.anvil.AnvilInventoryPatch
 import dev.mizarc.waystonewarps.domain.positioning.DisplayPlacement
 import dev.mizarc.waystonewarps.domain.positioning.Position3D
 import dev.mizarc.waystonewarps.domain.warps.WarpRepository
@@ -23,7 +24,8 @@ object Scenarios {
         Scenario("move", Spot(408, 400), ::move),
         Scenario("delete-unloaded", Spot(410, 400), ::deleteUnloaded),
         Scenario("delete-restore", Spot(412, 400), ::deleteRestore),
-        Scenario("orphan-sweep", Spot(414, 400), ::orphanSweep)
+        Scenario("orphan-sweep", Spot(414, 400), ::orphanSweep),
+        Scenario("anvil-patch", Spot(416, 400), ::anvilPatch)
     )
 }
 
@@ -125,4 +127,13 @@ private fun orphanSweep(c: Ctx, s: Spot) {
     c.load(s)
     c.waitFor("orphan displays to be swept after the load", 20, { c.shown(s, warp.id) }, { it == GONE })
     c.settled("after the sweep", s, warp.id, GONE)
+}
+
+/**
+ * The anvil GUI fix (the only NMS in the plugin) on this server build: installed, every NMS reference it uses resolves, and it
+ * builds an anvil inventory. It cannot open a menu for a player: nobody joins in CI (that is H8). Uses no chunk of its spot.
+ */
+private fun anvilPatch(c: Ctx, s: Spot) {
+    val problems = AnvilInventoryPatch.selfTest()
+    c.check(problems.isEmpty(), "anvil patch: " + problems.joinToString("; "))
 }

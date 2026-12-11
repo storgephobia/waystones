@@ -3,7 +3,7 @@
 # Env: MC_VERSION (required), JAR (default build/libs/Waystones-*.jar), SEED_WARPS (50), SEED_DISCOVERIES (normal 500,
 #      large 100000), SEED_INVALID (1), JAVA_XMX (normal 1G, large 768M), START_BUDGET (120 s), START_TIMEOUT, STOP_TIMEOUT,
 #      crash only: CRASH_ROUNDS (5, max 10), CRASH_SEED (random; set it to replay the same kill delays).
-#      soak only: SOAK_RELOADS (20), SOAK_THREAD_SLACK (10), SOAK_LINE_SLACK (2).
+#      soak only: SOAK_RELOADS (20), SOAK_THREAD_SLACK (10), SOAK_LINE_SLACK (2), SOAK_OWN_THREAD_SLACK (2).
 # soak: on the seeded DB, `ww reload` SOAK_RELOADS times in ONE server run; the status counts, the displays at the spawn waystone
 #       and the thread count must be the same before and after, no reload may log more of our lines than the early ones (a
 #       listener or task registered again on every reload logs again on every reload), strict log + WARN check, clean stop.
@@ -182,31 +182,47 @@ thread_count() {   # live JVM threads of the server, -1 when jcmd is missing
   local n; command -v jcmd > /dev/null || { echo -1; return; }
   n=$(jcmd "$PID" Thread.print 2> /dev/null | grep -c '^"'); if [ "${n:-0}" -gt 0 ]; then echo "$n"; else echo -1; fi
 }
+thread_names() {   # one name per live thread with digits replaced by N, sorted; nothing when jcmd is missing
+  command -v jcmd > /dev/null || return 0
+  jcmd "$PID" Thread.print 2> /dev/null | sed -n 's/^"\([^"]*\)".*/\1/p' | sed 's/[0-9][0-9]*/N/g' | sort
+}
+thread_growth() {   # $1 = names before, $2 = names after: the thread names that exist more often in $2
+  awk 'FILENAME == ARGV[1] { a[$0]++; next } { b[$0]++ } END { for (k in b) if (b[k] > a[k]) printf "  +%d %s (%d -> %d)\n", b[k] - a[k], k, a[k], b[k] }' "$1" "$2" | sort -r
+}
 if [ "$PROFILE" = soak ]; then
-  N="${SOAK_RELOADS:-20}"; TSLACK="${SOAK_THREAD_SLACK:-10}"; LSLACK="${SOAK_LINE_SLACK:-2}"
+  N="${SOAK_RELOADS:-20}"; TSLACK="${SOAK_THREAD_SLACK:-10}"; LSLACK="${SOAK_LINE_SLACK:-2}"; OSLACK="${SOAK_OWN_THREAD_SLACK:-2}"; WARM=5
   [ "$N" -ge 5 ] || { fail "SOAK_RELOADS must be at least 5"; N=5; }
   start_server soak.log || { echo "soak $SRV FAILED"; exit 1; }
   check_round before
-  threads_before=$(thread_count); counts=()
+  threads_before=$(thread_count); thread_names > threads-before.txt; threads_warm=$threads_before; counts=()
   for ((i = 1; i <= N; i++)); do
     out=$(send_cmd "ww reload")
     expect "$out" command.reload.success
     counts+=("$(printf '%s\n' "$out" | grep -ciE 'waystone|mizarc')")
+    # The JVM starts compiler, pool and I/O threads lazily, so the first reloads add threads that are no leak: the leak check
+    # compares with the state after $WARM reloads, the thread names of all three moments are kept in threads-*.txt.
+    if [ "$i" = "$WARM" ]; then threads_warm=$(thread_count); thread_names > threads-warm.txt; fi
   done
   check_round after
-  threads_after=$(thread_count)
+  threads_after=$(thread_count); thread_names > threads-after.txt
+  own_warm=$(grep -ci 'waystone' threads-warm.txt 2> /dev/null); own_after=$(grep -ci 'waystone' threads-after.txt 2> /dev/null)
+  growth_names=$(thread_growth threads-warm.txt threads-after.txt)
   # Lines of ours per reload. The first reload may log extra (first-time setup), so the baseline is the biggest of reloads 2-4
   base=0; for i in 1 2 3; do [ "${counts[$i]}" -gt "$base" ] && base="${counts[$i]}"; done
   growth=""; for ((i = 4; i < N; i++)); do [ "${counts[$i]}" -gt $((base + LSLACK)) ] && growth="$growth $((i + 1)):${counts[$i]}"; done
   [ -z "$growth" ] || fail "reloads log more lines of ours than the early ones (baseline $base, slack $LSLACK; reload:lines =$growth): something is registered again on every reload"
-  if [ "$threads_before" -ge 0 ] && [ "$threads_after" -gt $((threads_before + TSLACK)) ]; then
-    fail "thread count grew from $threads_before to $threads_after over $N reloads (slack $TSLACK)"
+  if [ "$threads_before" -ge 0 ] && [ "$threads_after" -gt $((threads_warm + TSLACK)) ]; then
+    fail "thread count grew from $threads_warm (after $WARM reloads, $threads_before at the start) to $threads_after after $N reloads (slack $TSLACK); threads that grew:"$'\n'"$growth_names"
+  fi
+  if [ "$threads_before" -ge 0 ] && [ "${own_after:-0}" -gt $((${own_warm:-0} + OSLACK)) ]; then
+    fail "threads of ours (names with 'Waystone') grew from ${own_warm:-0} to ${own_after:-0} over reloads $WARM-$N (slack $OSLACK): a reload starts a thread and does not stop it"
   fi
   stop_server
   {
     echo "### Reload soak: $SRV ($N reloads)"
     echo "Seeded: $EXP_ALL_WARPS waystones, $EXP_DISC discoveries, $EXP_TRASH trashed. Lines of ours per reload: ${counts[*]} (baseline $base, slack $LSLACK)."
-    echo "Threads before / after: $threads_before / $threads_after (-1 = jcmd not available, check skipped; slack $TSLACK)."
+    echo "Threads at start / after $WARM reloads / after $N: $threads_before / $threads_warm / $threads_after (-1 = jcmd not available, check skipped; slack $TSLACK). Threads of ours: ${own_warm:-0} / ${own_after:-0} (slack $OSLACK)."
+    [ -z "$growth_names" ] || { echo "Thread names that grew after the warm-up:"; echo '```'; echo "$growth_names"; echo '```'; }
     echo; echo "| run | startup | displays at spawn waystone |"; echo "|---|---|---|"; printf '%s' "$ROUNDS"
     echo; [ "$FAIL" = 0 ] && echo "Result: OK" || echo "Result: FAILED (logs in the artifact)"
   } >> "$SUMMARY"
